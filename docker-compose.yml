@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: viralclip
+      POSTGRES_USER: viralclip
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_local_only}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U viralclip -d viralclip"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://viralclip:${POSTGRES_PASSWORD:-change_me_local_only}@postgres:5432/viralclip
+      MEDIA_STORAGE_DIR: /app/data/media
+      RUN_EMBEDDED_WORKER: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - media_data:/app/data/media
+    ports:
+      - "8000:8000"
+
+  worker:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://viralclip:${POSTGRES_PASSWORD:-change_me_local_only}@postgres:5432/viralclip
+      MEDIA_STORAGE_DIR: /app/data/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - media_data:/app/data/media
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  pgdata:
+  media_data:
