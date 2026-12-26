@@ -81,21 +81,21 @@ jobs:
         run: ./gradlew assembleRelease bundleRelease --no-daemon
 
       - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: viralclip-ai-debug-apk
           path: frontend/android/app/build/outputs/apk/debug/*.apk
           retention-days: 30
 
       - name: Upload Release APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: viralclip-ai-release-apk
           path: frontend/android/app/build/outputs/apk/release/*.apk
           retention-days: 30
 
       - name: Upload Release AAB artifact (Google Play)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: viralclip-ai-release-aab
           path: frontend/android/app/build/outputs/bundle/release/*.aab
