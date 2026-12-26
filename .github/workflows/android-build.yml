@@ -34,11 +34,12 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK 36 platform & build-tools
-        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - name: Accept Android SDK licenses & install API 36 platform
+        run: |
+          SDK_MANAGER=$(command -v sdkmanager || ls -1 "${ANDROID_HOME}/cmdline-tools"/*/bin/sdkmanager | head -n 1)
+          echo "Using sdkmanager: ${SDK_MANAGER}"
+          yes | "${SDK_MANAGER}" --licenses > /dev/null || true
+          "${SDK_MANAGER}" "platforms;android-36" "build-tools;35.0.0"
 
       - name: Install frontend dependencies & run checks
         working-directory: frontend
