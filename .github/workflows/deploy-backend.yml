@@ -43,7 +43,11 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
 
       - name: Trigger cloud deploy webhook (optional)
-        if: ${{ secrets.CLOUD_DEPLOY_WEBHOOK_URL != '' }}
         env:
           DEPLOY_HOOK: ${{ secrets.CLOUD_DEPLOY_WEBHOOK_URL }}
-        run: curl -fsSL -X POST "$DEPLOY_HOOK"
+        run: |
+          if [ -n "$DEPLOY_HOOK" ]; then
+            curl -fsSL -X POST "$DEPLOY_HOOK"
+          else
+            echo "CLOUD_DEPLOY_WEBHOOK_URL not configured; skipping deploy webhook."
+          fi
