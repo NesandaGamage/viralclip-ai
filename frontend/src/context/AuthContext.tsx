@@ -1,5 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api, getAuthToken, setAuthToken } from "../lib/api";
+import {
+  api,
+  getAuthToken,
+  getRefreshToken,
+  hasBackendUrlConfigured,
+  hydrateSessionTokens,
+  saveSessionTokens,
+  setOnUnauthorized,
+} from "../lib/api";
+import { hideNativeSplash, hydrateApiBaseUrl } from "../lib/native";
 import type { AuthTokenResponse, SystemConfigStatus, UserProfile } from "../types/api";
 
 interface AuthContextValue {
@@ -8,7 +17,7 @@ interface AuthContextValue {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, fullName: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   refreshConfig: () => Promise<void>;
 }
@@ -21,16 +30,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
 
   const refreshConfig = useCallback(async () => {
+    if (!hasBackendUrlConfigured()) {
+      setConfig(null);
+      return;
+    }
     try {
       const cfg = await api.get<SystemConfigStatus>("/api/config/status");
       setConfig(cfg);
     } catch {
-      // Backend might be temporarily unreachable
+      // Backend might be offline or URL misconfigured
     }
   }, []);
 
   const refreshUser = useCallback(async () => {
-    if (!getAuthToken()) {
+    if (!hasBackendUrlConfigured() || (!getAuthToken() && !getRefreshToken())) {
       setUser(null);
       return;
     }
@@ -38,22 +51,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const profile = await api.get<UserProfile>("/api/auth/me");
       setUser(profile);
     } catch {
-      setAuthToken(null);
+      await saveSessionTokens(null, null);
       setUser(null);
     }
   }, []);
 
   useEffect(() => {
+    setOnUnauthorized(() => {
+      setUser(null);
+    });
     (async () => {
+      await Promise.all([hydrateApiBaseUrl(), hydrateSessionTokens()]);
       await Promise.all([refreshConfig(), refreshUser()]);
       setLoading(false);
+      await hideNativeSplash();
     })();
+    return () => setOnUnauthorized(null);
   }, [refreshConfig, refreshUser]);
 
   const login = async (email: string, password: string) => {
     const res = await api.post<AuthTokenResponse>("/api/auth/login", { email, password });
-    setAuthToken(res.access_token);
+    await saveSessionTokens(res.access_token, res.refresh_token ?? null);
     setUser(res.user);
+    await refreshConfig();
   };
 
   const register = async (email: string, password: string, fullName: string) => {
@@ -62,12 +82,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       password,
       full_name: fullName,
     });
-    setAuthToken(res.access_token);
+    await saveSessionTokens(res.access_token, res.refresh_token ?? null);
     setUser(res.user);
+    await refreshConfig();
   };
 
-  const logout = () => {
-    setAuthToken(null);
+  const logout = async () => {
+    const rt = getRefreshToken();
+    try {
+      if (rt && hasBackendUrlConfigured()) {
+        await api.post("/api/auth/logout", { refresh_token: rt });
+      }
+    } catch {
+      // Always clear local session even when offline
+    }
+    await saveSessionTokens(null, null);
     setUser(null);
   };
 

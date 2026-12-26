@@ -19,8 +19,10 @@ class ActivityLogResponse(BaseModel):
 
 class DashboardSummaryResponse(BaseModel):
     videos_discovered_this_week: int
+    viral_opportunities: int = 0
     videos_analyzed: int
     clips_generated: int
+    clips_awaiting_approval: int = 0
     shorts_uploaded: int
     scheduled_uploads: int
     total_views_on_shorts: int

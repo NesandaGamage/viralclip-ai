@@ -3,11 +3,13 @@ import {
   CalendarClock,
   ExternalLink,
   RefreshCw,
+  Share2,
   Sparkles,
   UploadCloud,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDateTime } from "../lib/format";
+import { sendLocalNotification, shareContent } from "../lib/native";
 import type {
   GeneratedClip,
   NavPage,
@@ -123,6 +125,9 @@ export const UploadManagerPage: React.FC<{
         publish_at: mode === "schedule" && publishAt ? new Date(publishAt).toISOString() : null,
       });
 
+      if (mode === "schedule") {
+        void sendLocalNotification("Short Scheduled", `"${title}" is scheduled for YouTube upload.`);
+      }
       onToast(
         "success",
         mode === "schedule"
@@ -385,14 +390,24 @@ export const UploadManagerPage: React.FC<{
                     </td>
                     <td className="py-3">
                       {u.youtube_url ? (
-                        <a
-                          href={u.youtube_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-accent hover:underline"
-                        >
-                          Shorts <ExternalLink className="h-3 w-3" />
-                        </a>
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={u.youtube_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-accent hover:underline"
+                          >
+                            Shorts <ExternalLink className="h-3 w-3" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => void shareContent(u.title, `Check out my new Short: ${u.title}`, u.youtube_url)}
+                            aria-label="Share Short link"
+                            className="text-muted hover:text-ink p-1"
+                          >
+                            <Share2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       ) : u.error_message ? (
                         <span className="text-red-500 truncate block max-w-[180px]" title={u.error_message}>
                           {u.error_message}

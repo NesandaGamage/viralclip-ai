@@ -70,6 +70,36 @@ class OAuthState(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
 
 
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    device_name: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+
+
+class ResumableUploadSession(Base):
+    __tablename__ = "resumable_upload_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    filename: Mapped[str] = mapped_column(String(512), nullable=False)
+    title: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    total_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    chunk_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    received_bytes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    next_chunk_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    temp_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    discovered_video_id: Mapped[str] = mapped_column(String(36), default="", nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="uploading", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
+
+
 class YouTubeConnection(Base):
     __tablename__ = "youtube_connections"
 

@@ -112,3 +112,13 @@ def decrypt_secret(ciphertext: str) -> str:
 def generate_oauth_state() -> str:
     """Generate a cryptographically random CSRF state token for OAuth 2.0."""
     return secrets.token_urlsafe(32)
+
+
+def generate_refresh_token() -> str:
+    """Generate a high-entropy opaque refresh token stored hashed in the database."""
+    return secrets.token_urlsafe(48)
+
+
+def hash_refresh_token(raw_token: str) -> str:
+    """Hash a refresh token using SHA-256 before persistence or lookup."""
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()

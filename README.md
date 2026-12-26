@@ -13,18 +13,21 @@ ViralClip AI is a production-oriented full-stack platform that discovers weekly 
 
 ```text
 viralclip-ai/
-├── .github/workflows/       # CI (Ruff, pytest + FFmpeg, tsc, Vite, Docker), GHCR backend push, GH Pages frontend
+├── .github/workflows/       # CI (Ruff, pytest + FFmpeg, tsc, Vite, Docker), Android APK/AAB, GHCR, GH Pages
 ├── backend/                 # Python 3.12 + FastAPI + SQLAlchemy (PostgreSQL / SQLite)
-│   ├── app/api/             # REST endpoints (auth, dashboard, discovery, videos, clips, youtube, jobs, analytics)
-│   ├── app/core/            # Config, scrypt/JWT/Fernet security, database, quota & rate limiting
-│   ├── app/models/          # ORM entities across discovery, sources, clips, uploads, analytics, jobs
+│   ├── app/api/             # REST endpoints (auth + refresh, discovery, resumable upload, clips, youtube, jobs, analytics)
+│   ├── app/core/            # Config (Capacitor CORS included), scrypt/JWT/Fernet security, database, quota & rate limiting
+│   ├── app/models/          # ORM entities across discovery, sources, clips, uploads, analytics, jobs, refresh tokens
 │   ├── app/services/        # YouTube v3 API, OAuth 2.0, Whisper, OpenCV, FFmpeg, AI analyzer, ASS/SRT/VTT captions
 │   ├── app/worker.py        # Standalone background worker process (never run video jobs in GH Actions)
 │   ├── alembic/             # Database migrations
-│   └── tests/               # Pytest suite including real FFmpeg + OpenCV 1080x1920 render verification
-├── frontend/                # React 18 + TypeScript + Tailwind CSS v3 + Recharts (9 pages, light/dark themes)
+│   └── tests/               # Pytest suite (13 tests incl. real FFmpeg/OpenCV 1080x1920 render & chunked uploads)
+├── frontend/                # React 18 + TypeScript + Tailwind CSS v3 + Recharts + Capacitor 8 Android
+│   ├── android/             # Native Android Studio project (com.viralclip.ai, API 29-36, APK & AAB)
+│   └── capacitor.config.ts  # Capacitor 8 configuration & native plugin settings
 ├── docker-compose.yml       # PostgreSQL + FastAPI backend + dedicated worker + Nginx frontend
 ├── .env.example             # Safe configuration template
+├── ANDROID_SETUP.md         # Android build, signing, emulator/device connectivity & install guide
 └── DEPLOYMENT.md            # Production deployment instructions
 ```
 

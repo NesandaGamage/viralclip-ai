@@ -30,11 +30,15 @@ class Settings(BaseSettings):
     api_port: int = 8000
     frontend_url: str = "http://localhost:5173"
     backend_public_url: str = "http://localhost:8000"
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origins: str = (
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "https://localhost,http://localhost,capacitor://localhost"
+    )
 
     jwt_secret_key: str = ""
     jwt_algorithm: str = "HS256"
-    jwt_expire_minutes: int = 1440
+    jwt_expire_minutes: int = 60
+    refresh_token_expire_days: int = 30
     token_encryption_key: str = ""
 
     database_url: str = "sqlite:///./data/viralclip.db"

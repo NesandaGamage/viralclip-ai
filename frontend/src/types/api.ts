@@ -26,6 +26,8 @@ export interface UserProfile {
 
 export interface AuthTokenResponse {
   access_token: string;
+  refresh_token?: string;
+  expires_in?: number;
   token_type: string;
   user: UserProfile;
 }
@@ -96,8 +98,10 @@ export interface ActivityLog {
 
 export interface DashboardSummary {
   videos_discovered_this_week: number;
+  viral_opportunities: number;
   videos_analyzed: number;
   clips_generated: number;
+  clips_awaiting_approval: number;
   shorts_uploaded: number;
   scheduled_uploads: number;
   total_views_on_shorts: number;

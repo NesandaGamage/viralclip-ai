@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { syncNativeStatusBar } from "./native";
 
 type Theme = "light" | "dark";
 
@@ -31,6 +32,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch {
       // Ignore
     }
+    void syncNativeStatusBar(theme);
   }, [theme]);
 
   const setTheme = (t: Theme) => setThemeState(t);

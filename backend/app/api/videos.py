@@ -2,27 +2,44 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_current_user_media
+from app.core.config import get_settings
 from app.core.database import get_db
-from app.models.entities import GeneratedClip, SourceVideo, User
+from app.models.entities import GeneratedClip, ResumableUploadSession, SourceVideo, User
 from app.schemas.videos import (
     AnalyzeVideoRequest,
     BackgroundJobResponse,
+    ResumableUploadInitRequest,
+    ResumableUploadStatusResponse,
     RightsConfirmationRequest,
     SourceVideoResponse,
 )
 from app.services.job_queue import enqueue_job
 from app.services.storage import (
+    ALLOWED_VIDEO_EXTENSIONS,
+    ensure_subdir,
     log_activity,
     remove_file_safe,
+    sanitize_filename,
     save_upload_file,
     validate_media_path,
 )
@@ -319,3 +336,194 @@ def delete_source_video(
     db.delete(video)
     db.commit()
     log_activity(db, user.id, "video.deleted", f"Deleted source video '{title}' and its generated clips.")
+
+
+def _serialize_upload_session(sess: ResumableUploadSession) -> ResumableUploadStatusResponse:
+    pct = round(min(100.0, (sess.received_bytes / max(1, sess.total_size_bytes)) * 100.0), 1)
+    return ResumableUploadStatusResponse(
+        session_id=sess.id,
+        status=sess.status,
+        total_size_bytes=sess.total_size_bytes,
+        chunk_size_bytes=sess.chunk_size_bytes,
+        received_bytes=sess.received_bytes,
+        next_chunk_index=sess.next_chunk_index,
+        progress_percent=pct,
+    )
+
+
+@router.post("/upload/init", response_model=ResumableUploadStatusResponse, status_code=status.HTTP_201_CREATED)
+def init_resumable_upload(
+    payload: ResumableUploadInitRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ResumableUploadStatusResponse:
+    """Create a resumable chunked upload session for large mobile video files."""
+    settings = get_settings()
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    if payload.total_size_bytes > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File exceeds maximum size limit of {settings.max_upload_mb} MB.",
+        )
+
+    original = sanitize_filename(payload.filename)
+    ext = Path(original).suffix.lower()
+    if ext not in ALLOWED_VIDEO_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported video format '{ext}'. Allowed: {', '.join(sorted(ALLOWED_VIDEO_EXTENSIONS))}",
+        )
+
+    tmp_dir = ensure_subdir(f"tmp_uploads/{user.id}")
+    tmp_path = tmp_dir / f"{uuid.uuid4().hex}{ext}.part"
+    tmp_path.touch()
+
+    sess = ResumableUploadSession(
+        user_id=user.id,
+        filename=original,
+        title=payload.title.strip()[:500],
+        total_size_bytes=payload.total_size_bytes,
+        chunk_size_bytes=payload.chunk_size_bytes,
+        temp_path=str(tmp_path),
+        discovered_video_id=payload.discovered_video_id.strip(),
+        status="uploading",
+    )
+    db.add(sess)
+    db.commit()
+    db.refresh(sess)
+    return _serialize_upload_session(sess)
+
+
+@router.get("/upload/{session_id}/status", response_model=ResumableUploadStatusResponse)
+def resumable_upload_status(
+    session_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ResumableUploadStatusResponse:
+    sess = db.get(ResumableUploadSession, session_id)
+    if sess is None or sess.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Upload session not found.")
+    return _serialize_upload_session(sess)
+
+
+@router.put("/upload/{session_id}/chunk", response_model=ResumableUploadStatusResponse)
+async def upload_resumable_chunk(
+    session_id: str,
+    request: Request,
+    chunk_index: int = Query(..., ge=0),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ResumableUploadStatusResponse:
+    """Append or idempotently acknowledge a sequential binary chunk."""
+    sess = db.get(ResumableUploadSession, session_id)
+    if sess is None or sess.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Upload session not found.")
+    if sess.status != "uploading":
+        raise HTTPException(status_code=400, detail=f"Upload session is '{sess.status}'.")
+
+    # Idempotent retry support for already-received chunks
+    if chunk_index < sess.next_chunk_index:
+        return _serialize_upload_session(sess)
+    if chunk_index > sess.next_chunk_index:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Out-of-order chunk. Expected index {sess.next_chunk_index}.",
+        )
+
+    body = await request.body()
+    if not body:
+        raise HTTPException(status_code=400, detail="Chunk payload is empty.")
+    if len(body) > sess.chunk_size_bytes + 1024:
+        raise HTTPException(status_code=413, detail="Chunk exceeds negotiated chunk size.")
+    if sess.received_bytes + len(body) > sess.total_size_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded bytes exceed declared file size.")
+
+    tmp_path = Path(sess.temp_path)
+    tmp_path.parent.mkdir(parents=True, exist_ok=True)
+    with tmp_path.open("ab") as fh:
+        fh.write(body)
+
+    sess.received_bytes += len(body)
+    sess.next_chunk_index += 1
+    db.commit()
+    db.refresh(sess)
+    return _serialize_upload_session(sess)
+
+
+@router.post("/upload/{session_id}/complete", response_model=SourceVideoResponse, status_code=status.HTTP_201_CREATED)
+def complete_resumable_upload(
+    session_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> SourceVideoResponse:
+    """Finalize a resumable upload session into a SourceVideo record probed via FFprobe."""
+    sess = db.get(ResumableUploadSession, session_id)
+    if sess is None or sess.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Upload session not found.")
+    if sess.status != "uploading":
+        raise HTTPException(status_code=400, detail=f"Upload session already '{sess.status}'.")
+    if sess.received_bytes != sess.total_size_bytes:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Upload incomplete ({sess.received_bytes}/{sess.total_size_bytes} bytes received).",
+        )
+
+    tmp_path = Path(sess.temp_path)
+    if not tmp_path.exists():
+        raise HTTPException(status_code=404, detail="Temporary upload file missing on server.")
+
+    ext = Path(sess.filename).suffix.lower()
+    final_dir = ensure_subdir(f"sources/{user.id}")
+    final_path = final_dir / f"{uuid.uuid4().hex}{ext}"
+    tmp_path.replace(final_path)
+
+    try:
+        meta = probe_video_metadata(str(final_path))
+    except Exception as exc:
+        final_path.unlink(missing_ok=True)
+        sess.status = "failed"
+        db.commit()
+        raise HTTPException(status_code=400, detail=f"Invalid video file: {exc}") from exc
+
+    thumb_path = ""
+    try:
+        thumb = extract_thumbnail(str(final_path), timestamp_seconds=min(2.0, meta["duration_seconds"] * 0.15))
+        thumb_path = str(thumb)
+    except Exception:
+        thumb_path = ""
+
+    clean_title = sess.title or Path(sess.filename).stem.replace("_", " ").replace("-", " ").title()
+    video = SourceVideo(
+        user_id=user.id,
+        discovered_video_id=sess.discovered_video_id or None,
+        title=clean_title[:500],
+        source_type="upload",
+        original_filename=sess.filename,
+        storage_path=str(final_path),
+        thumbnail_path=thumb_path,
+        duration_seconds=meta["duration_seconds"],
+        width=meta["width"],
+        height=meta["height"],
+        fps=meta["fps"],
+        file_size_bytes=sess.total_size_bytes,
+        codec=meta["codec"],
+        has_audio=meta["has_audio"],
+        rights_confirmed=False,
+        status="uploaded",
+    )
+    db.add(video)
+    sess.status = "completed"
+    db.commit()
+    db.refresh(video)
+
+    log_activity(
+        db,
+        user_id=user.id,
+        action="video.uploaded",
+        level="success",
+        entity_type="source_video",
+        entity_id=video.id,
+        message=f"Completed resumable mobile upload for '{video.title}' ({video.duration_seconds:.1f}s).",
+    )
+    return _serialize_video(video, 0)
+

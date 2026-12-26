@@ -9,8 +9,9 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { api, mediaUrl } from "../lib/api";
+import { api, mediaUrl, uploadVideoResumable } from "../lib/api";
 import { formatBytes, formatDuration } from "../lib/format";
+import { pickVideoViaGalleryPermissionCheck } from "../lib/native";
 import type { BackgroundJob, CaptionPresetId, NavPage, SourceVideo } from "../types/api";
 import { EmptyState, Modal, ProgressBar, StatusPill } from "../components/ui";
 import { RightsModal } from "../components/RightsModal";
@@ -23,6 +24,9 @@ export const VideoLibraryPage: React.FC<{
   const [jobs, setJobs] = useState<BackgroundJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [uploadBytesLabel, setUploadBytesLabel] = useState("");
+  const uploadAbortRef = useRef<AbortController | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -57,19 +61,29 @@ export const VideoLibraryPage: React.FC<{
 
   const handleUploadFile = async (file: File) => {
     setUploading(true);
+    setUploadPct(0);
+    setUploadBytesLabel(`0 / ${formatBytes(file.size)}`);
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
     try {
-      const form = new FormData();
-      form.append("file", file);
-      form.append("title", file.name.replace(/\.[^.]+$/, ""));
-      form.append("rights_confirmed", "false");
-      const created = await api.post<SourceVideo>("/api/videos/upload", form);
+      const created = await uploadVideoResumable(file, {
+        title: file.name.replace(/\.[^.]+$/, ""),
+        signal: controller.signal,
+        onProgress: (pct, sent, total) => {
+          setUploadPct(pct);
+          setUploadBytesLabel(`${formatBytes(sent)} / ${formatBytes(total)}`);
+        },
+      });
       onToast("success", `Uploaded "${created.title}". Confirm copyright rights to begin AI analysis.`);
       setRightsTarget(created);
       await load();
     } catch (err) {
       onToast("error", err instanceof Error ? err.message : "Upload failed.");
     } finally {
+      uploadAbortRef.current = null;
       setUploading(false);
+      setUploadPct(0);
+      setUploadBytesLabel("");
     }
   };
 
@@ -134,7 +148,7 @@ export const VideoLibraryPage: React.FC<{
         </button>
       </div>
 
-      {/* Upload Dropzone */}
+      {/* Resumable Upload Dropzone / Android Picker */}
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -145,9 +159,9 @@ export const VideoLibraryPage: React.FC<{
           e.preventDefault();
           setDragActive(false);
           const f = e.dataTransfer.files?.[0];
-          if (f) handleUploadFile(f);
+          if (f) void handleUploadFile(f);
         }}
-        className={`card p-8 border-2 border-dashed text-center transition-all ${
+        className={`card p-6 sm:p-8 border-2 border-dashed text-center transition-all ${
           dragActive ? "border-accent bg-accent-soft/40" : "border-hairline hover:border-accent/40"
         }`}
       >
@@ -158,7 +172,7 @@ export const VideoLibraryPage: React.FC<{
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) handleUploadFile(f);
+            if (f) void handleUploadFile(f);
             e.target.value = "";
           }}
         />
@@ -166,19 +180,42 @@ export const VideoLibraryPage: React.FC<{
           <Upload className="h-5 w-5" />
         </div>
         <h2 className="text-base font-semibold text-ink">
-          {uploading ? "Uploading and probing video metadata..." : "Upload authorised source video"}
+          {uploading ? `Uploading ${uploadPct.toFixed(0)}%...` : "Upload authorised source video"}
         </h2>
         <p className="mt-1 text-xs text-muted">
-          MP4, MOV, MKV, WebM or AVI • Only upload videos you own or have permission to repurpose.
+          MP4, MOV, MKV, WebM or AVI • Chunked resumable upload for reliable mobile transfers.
         </p>
-        <button
-          type="button"
-          disabled={uploading}
-          onClick={() => fileInputRef.current?.click()}
-          className="btn-primary mt-4"
-        >
-          {uploading ? "Uploading..." : "Select Video File"}
-        </button>
+
+        {uploading && (
+          <div className="max-w-sm mx-auto mt-4 space-y-1.5">
+            <ProgressBar value={uploadPct} />
+            <div className="flex justify-between text-[11px] text-faint tabular-nums">
+              <span>{uploadBytesLabel}</span>
+              <button
+                type="button"
+                onClick={() => uploadAbortRef.current?.abort()}
+                className="text-red-500 font-medium hover:underline"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!uploading && (
+          <button
+            type="button"
+            onClick={() => {
+              void (async () => {
+                await pickVideoViaGalleryPermissionCheck();
+                fileInputRef.current?.click();
+              })();
+            }}
+            className="btn-primary mt-4"
+          >
+            Select Video File
+          </button>
+        )}
       </div>
 
       {videos.length === 0 ? (

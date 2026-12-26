@@ -68,3 +68,21 @@ class BackgroundJobResponse(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+
+
+class ResumableUploadInitRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=512)
+    title: str = Field(default="", max_length=500)
+    total_size_bytes: int = Field(gt=0)
+    chunk_size_bytes: int = Field(default=5 * 1024 * 1024, ge=256 * 1024, le=20 * 1024 * 1024)
+    discovered_video_id: str = Field(default="", max_length=36)
+
+
+class ResumableUploadStatusResponse(BaseModel):
+    session_id: str
+    status: str
+    total_size_bytes: int
+    chunk_size_bytes: int
+    received_bytes: int
+    next_chunk_index: int
+    progress_percent: float

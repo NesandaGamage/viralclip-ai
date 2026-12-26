@@ -136,10 +136,31 @@ def dashboard_summary(
         .limit(20)
     ).scalars().all()
 
+    viral_opportunities = int(
+        db.execute(
+            select(func.count(DiscoveredVideo.id)).where(
+                DiscoveredVideo.user_id == user.id,
+                DiscoveredVideo.viral_score >= 70.0,
+            )
+        ).scalar_one()
+        or 0
+    )
+    clips_awaiting_approval = int(
+        db.execute(
+            select(func.count(GeneratedClip.id)).where(
+                GeneratedClip.user_id == user.id,
+                GeneratedClip.is_approved.is_(False),
+            )
+        ).scalar_one()
+        or 0
+    )
+
     return DashboardSummaryResponse(
         videos_discovered_this_week=discovered_week,
+        viral_opportunities=viral_opportunities,
         videos_analyzed=videos_analyzed,
         clips_generated=clips_generated,
+        clips_awaiting_approval=clips_awaiting_approval,
         shorts_uploaded=shorts_uploaded,
         scheduled_uploads=scheduled_uploads,
         total_views_on_shorts=total_views,

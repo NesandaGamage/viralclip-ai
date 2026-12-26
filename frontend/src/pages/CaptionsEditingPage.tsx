@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Captions, Download, Film, Save } from "lucide-react";
-import { api, getAuthToken } from "../lib/api";
+import { api, buildApiUrl, getAuthToken } from "../lib/api";
+import { isNativePlatform, saveTextFileToDevice } from "../lib/native";
 import { useAuth } from "../context/AuthContext";
 import type {
   CaptionPresetId,
@@ -88,15 +89,26 @@ export const CaptionsEditingPage: React.FC<{
     if (!activeClip) return;
     try {
       const token = getAuthToken();
-      const resp = await fetch(`/api/clips/${activeClip.id}/export-subtitles?fmt=${fmt}`, {
+      const resp = await fetch(buildApiUrl(`/api/clips/${activeClip.id}/export-subtitles?fmt=${fmt}`), {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!resp.ok) throw new Error("Export failed.");
-      const blob = await resp.blob();
+      const text = await resp.text();
+      const filename = `clip-${activeClip.id.slice(0, 8)}.${fmt}`;
+
+      if (isNativePlatform()) {
+        const uri = await saveTextFileToDevice(filename, text);
+        if (uri) {
+          onToast("success", `Saved ${filename} to Documents/ViralClipAI.`);
+          return;
+        }
+      }
+
+      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `clip-${activeClip.id.slice(0, 8)}.${fmt}`;
+      a.download = filename;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {

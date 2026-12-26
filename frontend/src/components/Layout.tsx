@@ -1,10 +1,10 @@
-import React, { useState } from "react";
+import React from "react";
 import {
   BarChart3,
   CalendarClock,
   Captions,
-  Film,
   FileVideo,
+  Film,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -14,6 +14,7 @@ import {
   Sun,
   TrendingUp,
   UploadCloud,
+  WifiOff,
   X,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
@@ -36,21 +37,31 @@ export const Layout: React.FC<{
   activePage: NavPage;
   onNavigate: (page: NavPage) => void;
   activeJobsCount?: number;
+  isOnline?: boolean;
+  mobileDrawerOpen: boolean;
+  setMobileDrawerOpen: (open: boolean) => void;
   children: React.ReactNode;
-}> = ({ activePage, onNavigate, activeJobsCount = 0, children }) => {
+}> = ({
+  activePage,
+  onNavigate,
+  activeJobsCount = 0,
+  isOnline = true,
+  mobileDrawerOpen,
+  setMobileDrawerOpen,
+  children,
+}) => {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
-  const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleNav = (id: NavPage) => {
     onNavigate(id);
-    setMobileOpen(false);
+    setMobileDrawerOpen(false);
   };
 
   const currentItem = NAV_ITEMS.find((n) => n.id === activePage) || NAV_ITEMS[0];
 
-  const SidebarContent = (
-    <div className="flex h-full flex-col">
+  const renderSidebar = (idPrefix: string) => (
+    <div className="flex h-full flex-col safe-pt safe-pb">
       <div className="flex items-center gap-2.5 px-5 py-5">
         <div className="h-8 w-8 rounded-xl bg-accent flex items-center justify-center text-white shrink-0">
           <Film className="h-4 w-4" />
@@ -61,16 +72,16 @@ export const Layout: React.FC<{
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 space-y-0.5" aria-label="Main navigation">
+      <nav className="flex-1 overflow-y-auto px-3 space-y-0.5" aria-label={`${idPrefix} navigation`}>
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = item.id === activePage;
           return (
             <button
               key={item.id}
-              id={`nav-${item.id}`}
+              id={`${idPrefix}-nav-${item.id}`}
               onClick={() => handleNav(item.id)}
-              className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all duration-150 ${
+              className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 min-h-[42px] text-[13px] font-medium transition-all duration-150 ${
                 active
                   ? "bg-accent-soft text-accent"
                   : "text-muted hover:bg-subtle hover:text-ink"
@@ -110,7 +121,7 @@ export const Layout: React.FC<{
             <span>{theme === "dark" ? "Light" : "Dark"}</span>
           </button>
           <button
-            onClick={logout}
+            onClick={() => void logout()}
             className="btn-secondary !py-2 !px-3 text-xs"
             aria-label="Sign out"
             title="Sign out"
@@ -123,70 +134,78 @@ export const Layout: React.FC<{
   );
 
   return (
-    <div className="min-h-screen bg-canvas text-ink flex">
+    <div className="min-h-screen bg-canvas text-ink flex overflow-x-hidden">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-60 shrink-0 border-r border-hairline bg-surface/80 backdrop-blur-xl fixed inset-y-0 left-0 z-30">
-        {SidebarContent}
+      <aside className="hidden lg:block w-60 shrink-0 border-r border-hairline bg-surface/85 backdrop-blur-xl fixed inset-y-0 left-0 z-30">
+        {renderSidebar("desktop")}
       </aside>
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
+      {/* Mobile Slide-Out Drawer */}
+      {mobileDrawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-black/45 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-10 w-64 max-w-[82vw] bg-surface h-full border-r border-hairline shadow-elevated">
+          <div className="fixed inset-0 bg-black/45 backdrop-blur-sm" onClick={() => setMobileDrawerOpen(false)} />
+          <aside className="relative z-10 w-72 max-w-[84vw] bg-surface h-full border-r border-hairline shadow-elevated">
             <button
-              onClick={() => setMobileOpen(false)}
+              onClick={() => setMobileDrawerOpen(false)}
               aria-label="Close navigation menu"
-              className="absolute top-4 right-3 rounded-lg p-1.5 text-muted hover:bg-subtle"
+              className="absolute top-4 right-3 rounded-lg p-2 text-muted hover:bg-subtle safe-pt"
             >
               <X className="h-4 w-4" />
             </button>
-            {SidebarContent}
+            {renderSidebar("mobile")}
           </aside>
         </div>
       )}
 
       {/* Main Content Shell */}
-      <div className="flex-1 lg:pl-60 flex flex-col min-w-0">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-hairline bg-canvas/80 backdrop-blur-xl px-4 sm:px-6">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              onClick={() => setMobileOpen(true)}
-              aria-label="Open navigation menu"
-              className="lg:hidden rounded-xl border border-hairline bg-surface p-2 text-ink"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-            <div className="text-sm font-semibold text-ink truncate">{currentItem.label}</div>
-          </div>
+      <div className="flex-1 lg:pl-60 flex flex-col min-w-0 max-w-full">
+        <header className="sticky top-0 z-20 safe-pt border-b border-hairline bg-canvas/85 backdrop-blur-xl">
+          <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                onClick={() => setMobileDrawerOpen(true)}
+                aria-label="Open navigation menu"
+                className="lg:hidden rounded-xl border border-hairline bg-surface p-2 text-ink min-h-[38px] min-w-[38px] flex items-center justify-center"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+              <div className="text-sm font-semibold text-ink truncate">{currentItem.label}</div>
+            </div>
 
-          <div className="flex items-center gap-2">
-            {activeJobsCount > 0 && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-medium text-accent tabular-nums">
-                <span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />
-                {activeJobsCount} processing
-              </span>
-            )}
-            <button
-              onClick={toggleTheme}
-              className="lg:hidden rounded-xl border border-hairline bg-surface p-2 text-muted hover:text-ink"
-              aria-label="Toggle theme"
-            >
-              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {activeJobsCount > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-medium text-accent tabular-nums">
+                  <span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />
+                  {activeJobsCount}
+                </span>
+              )}
+              <button
+                onClick={toggleTheme}
+                className="lg:hidden rounded-xl border border-hairline bg-surface p-2 text-muted hover:text-ink min-h-[38px] min-w-[38px] flex items-center justify-center"
+                aria-label="Toggle theme"
+              >
+                {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
+          {!isOnline && (
+            <div className="bg-amber-500/15 border-t border-amber-500/25 px-4 py-2 flex items-center justify-center gap-2 text-xs font-medium text-amber-700 dark:text-amber-300">
+              <WifiOff className="h-3.5 w-3.5 shrink-0" />
+              <span>You are offline. Changes and uploads will resume when connectivity returns.</span>
+            </div>
+          )}
         </header>
 
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 max-w-7xl w-full mx-auto">
-          <div key={activePage} className="animate-view">
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-5 sm:py-6 pb-28 lg:pb-10 max-w-7xl w-full mx-auto min-w-0">
+          <div key={activePage} className="animate-view min-w-0">
             {children}
           </div>
         </main>
       </div>
 
-      {/* Mobile Bottom Quick Navigation */}
+      {/* Mobile Bottom Navigation */}
       <nav
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-hairline bg-surface/90 backdrop-blur-xl px-2 py-1.5 flex items-center justify-around"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-hairline bg-surface/95 backdrop-blur-xl px-1 pt-1.5 safe-pb flex items-center justify-around"
         aria-label="Mobile quick navigation"
       >
         {[NAV_ITEMS[0], NAV_ITEMS[1], NAV_ITEMS[2], NAV_ITEMS[3], NAV_ITEMS[5]].map((item) => {
@@ -196,12 +215,12 @@ export const Layout: React.FC<{
             <button
               key={item.id}
               onClick={() => handleNav(item.id)}
-              className={`flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[10px] font-medium transition-colors ${
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 min-h-[46px] min-w-[56px] text-[10px] font-medium transition-colors ${
                 active ? "text-accent" : "text-muted"
               }`}
             >
               <Icon className="h-4 w-4" />
-              <span>{item.label.split(" ")[0]}</span>
+              <span className="truncate">{item.id === "library" ? "Library" : item.label.split(" ")[0]}</span>
             </button>
           );
         })}

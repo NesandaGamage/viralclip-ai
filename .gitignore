@@ -74,3 +74,16 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 *.log
+
+# Android Signing & Build Artifacts (NEVER COMMIT KEYSTORES OR PASSWORDS)
+*.jks
+*.keystore
+keystore.properties
+local.properties
+frontend/android/.gradle/
+frontend/android/build/
+frontend/android/app/build/
+frontend/android/captures/
+*.apk
+*.aab
+

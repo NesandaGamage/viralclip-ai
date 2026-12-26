@@ -84,8 +84,8 @@ export const DashboardPage: React.FC<{ onNavigate: (page: NavPage) => void }> = 
         </div>
       )}
 
-      {/* 6 Required Dashboard KPI Widgets */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* 6 Required Mobile & Studio Dashboard KPI Widgets */}
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         <StatCard
           label="Discovered This Week"
           value={summary ? formatNumber(summary.videos_discovered_this_week) : "—"}
@@ -93,34 +93,38 @@ export const DashboardPage: React.FC<{ onNavigate: (page: NavPage) => void }> = 
           icon={<TrendingUp className="h-4 w-4" />}
         />
         <StatCard
-          label="Videos Analysed"
-          value={summary ? formatNumber(summary.videos_analyzed) : "—"}
-          hint="Authorised sources transcribed & scored"
-          icon={<Film className="h-4 w-4" />}
+          label="Viral Opportunities"
+          value={summary ? formatNumber(summary.viral_opportunities) : "—"}
+          hint="Discovered videos scoring ≥ 70/100"
+          icon={<Activity className="h-4 w-4" />}
         />
         <StatCard
           label="Clips Generated"
           value={summary ? formatNumber(summary.clips_generated) : "—"}
-          hint="15–60s candidate & rendered Shorts"
+          hint={`${summary ? formatNumber(summary.videos_analyzed) : "0"} source video(s) analysed`}
           icon={<Scissors className="h-4 w-4" />}
         />
         <StatCard
-          label="Shorts Uploaded"
+          label="Awaiting Approval"
+          value={summary ? formatNumber(summary.clips_awaiting_approval) : "—"}
+          hint="Candidate clips pending review"
+          icon={<CheckCircle2 className="h-4 w-4" />}
+        />
+        <StatCard
+          label="Uploaded Shorts"
           value={summary ? formatNumber(summary.shorts_uploaded) : "—"}
-          hint={summary?.scheduled_uploads ? `${summary.scheduled_uploads} scheduled` : "Published via YouTube API v3"}
+          hint={
+            summary?.scheduled_uploads
+              ? `${summary.scheduled_uploads} scheduled • ${summary.upload_success_rate.toFixed(0)}% rate`
+              : `${summary ? summary.upload_success_rate.toFixed(1) : "0.0"}% success rate`
+          }
           icon={<UploadCloud className="h-4 w-4" />}
         />
         <StatCard
-          label="Total Shorts Views"
+          label="Total Views"
           value={summary ? formatNumber(summary.total_views_on_shorts) : "—"}
           hint="Synced from YouTube Data API v3"
           icon={<Eye className="h-4 w-4" />}
-        />
-        <StatCard
-          label="Upload Success Rate"
-          value={summary ? `${summary.upload_success_rate.toFixed(1)}%` : "—"}
-          hint="Completed uploads vs terminal attempts"
-          icon={<BarChart3 className="h-4 w-4" />}
         />
       </div>
 
